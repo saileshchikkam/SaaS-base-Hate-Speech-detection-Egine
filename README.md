@@ -1,28 +1,90 @@
-# Moderation Lab — Hate Speech Detection Engine
+<h1 align="center">Moderation Lab</h1>
+<p align="center"><strong>Context matters. Review with care.</strong><br>A reproducible supervised-learning research prototype for human-assisted text moderation.</p>
+<p align="center"><a href="https://moderation-lab-eight.vercel.app/"><img alt="Launch Moderation Lab" src="https://img.shields.io/badge/Live_demo-Open_Moderation_Lab-166b52?style=for-the-badge&logo=vercel"></a></p>
+<p align="center"><a href="#architecture">Architecture</a> · <a href="#measured-evaluation">Evaluation</a> · <a href="#quick-start">Quick start</a></p>
 
-A transparent research prototype, upgraded from the original Tkinter project. Original supervised architecture retained: English preprocessing, CountVectorizer, class balancing, MultinomialNB and alpha grid search. Original training and test CSVs remain unchanged. The previous Tkinter script is preserved in `legacy/tkinter_detector.py`.
+## Why this project
 
-## Model and evaluation
+A high overall classification accuracy can hide poor minority-class performance. Moderation Lab exposes its actual trained model, evaluation and limitations instead of treating a probability as a definitive judgment. The original Tkinter implementation and CSV datasets remain preserved.
 
-Normalize and deduplicate labeled training data before a stratified 80/20 holdout. Conflicting normalized labels are excluded. Five-fold stratified grid search uses macro F1, with vocabulary fitting and random oversampling inside each training fold. No resampled validation data. Export the exact model log priors and log conditional probabilities to JSON for equivalent browser and Python inference. Negation is retained; tokenization uses whitespace after ASCII normalization. `test.csv` is not used to claim labeled accuracy. No independent external dataset or subgroup fairness evaluation has been performed.
+## Architecture
 
-## Run
+```mermaid
+flowchart TD
+ A[Original labeled train.csv] --> B[Normalize and deduplicate]
+ B --> C[Stratified 80/20 split]
+ C --> D[Training partition]
+ C --> E[Untouched holdout]
+ D --> F[5-fold pipeline: CountVectorizer + oversampling + MultinomialNB]
+ F --> G[Select alpha by macro F1]
+ G --> E
+ G --> H[Export exact learned coefficients]
+ H --> I[Browser inference]
+ H --> J[Python loopback API]
+ E --> K[Measured evaluation]
+```
+
+Vocabulary fitting and oversampling occur **within training folds**, not before splitting. Conflicting normalized labels are excluded, negation is retained and test.csv is not used to claim labeled accuracy.
+
+## Measured evaluation
+
+| Dataset / model | Value |
+|---|---:|
+| Unique labeled examples | 29,233 |
+| Training / holdout | 23,386 / 5,847 |
+| Learned vocabulary | 34,219 |
+| Selected alpha | 0.1 |
+| Holdout accuracy | 92.46% |
+| Balanced accuracy | 79.90% |
+| Macro F1 | 74.86% |
+| Hate-class precision | 45.73% |
+| Hate-class recall | 65.39% |
+| Hate-class F1 | 53.82% |
+
+Confusion matrix (rows actual, columns predicted):
+
+| | Not hate | Hate |
+|---|---:|---:|
+| Not hate | 5,149 | 305 |
+| Hate | 136 | 257 |
+
+The 136 missed positives and 305 false positives illustrate why human review is essential. These are raw model scores before UI uncertainty handling, not a measure of deployed moderation effectiveness.
+
+## Quick start
 
 ```sh
+git clone https://github.com/saileshchikkam/SaaS-base-Hate-Speech-detection-Egine.git
+cd SaaS-base-Hate-Speech-detection-Egine
 python -m pip install -r requirements.txt
 python -m moderation.train
 python main.py
 ```
-Visit http://127.0.0.1:7860. Browser inference runs locally; the Python loopback-only JSON endpoint is `POST /api/classify` with `{"text":"..." }` and same-origin headers. A trained bundle is needed, but inference requires only Python stdlib or a browser. Vercel serves static `public/` from the committed model artifact. No paid API, DB, server-side inference, account or automatic enforcement.
 
-## Limitations and responsible use
+Open http://127.0.0.1:7860. The local JSON endpoint is `POST /api/classify` with a JSON object containing a `text` field and same-origin headers. Inference uses only browser JavaScript or Python standard library plus the trained bundle.
 
-Binary labels reflect the original data, whose provenance and redistribution rights have not been independently established. Do not use for automatic moderation, hiring, policing, or other consequential decisions. Model probabilities are uncalibrated (balanced training prior); language, dialect, identity terms, sarcasm, context and negation can cause errors. No personal identity inference. Browser inputs are not sent to a server. Trained vocabulary is derived from the existing dataset; review its terms and redistribution rights before commercial use. This is not a production multi-tenant SaaS. No official test.csv metrics are claimed.
+## Project structure
 
-## Tests
+| Path | Responsibility |
+|---|---|
+| `moderation/train.py` | Leakage-aware scikit-learn training and artifact export |
+| `moderation/inference.py` | Python inference |
+| `public/core.mjs` | Equivalent browser prediction |
+| `public/model.json` | Learned priors, weights and evaluation |
+| `main.py` | Loopback-only local web/API runner |
+| `legacy/tkinter_detector.py` | Preserved original GUI |
+| `tests/` | Parity, unit and browser verification |
 
-`node --test tests/core.test.mjs`, `python -m unittest discover -s tests -v`, and Playwright browser tests after training. CI reports measured held-out metrics and verifies exact exported inference against scikit-learn. 
+## Verification and deployment
 
-## Measured release evaluation
+```sh
+node --test tests/core.test.mjs
+python -m unittest discover -s tests -v
+```
 
-29,233 unique labeled examples after filtering; 23,386 training and 5,847 holdout. 34,219 features. Alpha 0.1. Holdout accuracy 92.46%, balanced accuracy 79.90%, macro F1 74.86%. Hate-class precision 45.73%, recall 65.39%, F1 53.82%. Confusion matrix [[5149,305],[136,257]], labels [0,1]. These are raw model scores before UI uncertainty handling. The 136 missed positives and 305 false positives illustrate why human review is essential.
+After training, Playwright tests cover desktop/mobile, API origin rejection and prediction parity. The training export was checked against scikit-learn on 100 holdout examples; final CI also regenerated the committed artifact. See [final CI](https://github.com/saileshchikkam/SaaS-base-Hate-Speech-detection-Egine/actions/runs/46177457817) and [merged PR](https://github.com/saileshchikkam/SaaS-base-Hate-Speech-detection-Egine/pull/1).
+
+Vercel serves static `public/` including the committed model bundle. No paid inference, account, database or server-side input collection.
+
+## Responsible use and limitations
+
+Research prototype, not multi-tenant SaaS or automated enforcement. Do not use for hiring, policing or other consequential decisions. Model probabilities are uncalibrated due to balanced training priors; dialect, context, identity terms, quotations, sarcasm and negation may cause errors. English ASCII preprocessing is limited. No subgroup fairness or independent external evaluation has been performed. Dataset provenance and redistribution rights are unverified; review them before commercial use. Inputs stay in the browser in the public app. No personal identity inference.
