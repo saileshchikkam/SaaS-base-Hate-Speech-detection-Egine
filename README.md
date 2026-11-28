@@ -22,3 +22,7 @@ Binary labels reflect the original data, whose provenance and redistribution rig
 ## Tests
 
 `node --test tests/core.test.mjs`, `python -m unittest discover -s tests -v`, and Playwright browser tests after training. CI reports measured held-out metrics and verifies exact exported inference against scikit-learn. 
+
+## Measured release evaluation
+
+29,233 unique labeled examples after filtering; 23,386 training and 5,847 holdout. 34,219 features. Alpha 0.1. Holdout accuracy 92.46%, balanced accuracy 79.90%, macro F1 74.86%. Hate-class precision 45.73%, recall 65.39%, F1 53.82%. Confusion matrix [[5149,305],[136,257]], labels [0,1]. These are raw model scores before UI uncertainty handling. The 136 missed positives and 305 false positives illustrate why human review is essential.
